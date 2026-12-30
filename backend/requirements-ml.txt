@@ -1,0 +1,3 @@
+-r requirements.txt
+# Only for training the risk model. The live server does not need it.
+scikit-learn==1.10.0

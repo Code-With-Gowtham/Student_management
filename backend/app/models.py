@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Float
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Float, UniqueConstraint, false
 from sqlalchemy.orm import relationship
 
 from .database import Base
@@ -14,10 +14,20 @@ class User(Base):
     email = Column(String(120), unique=True, index=True, nullable=False)
     hashed_password = Column(String(255), nullable=False)
     role = Column(String(20), default="student", nullable=False)
+    must_change_password = Column(Boolean, default=False, server_default=false(), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     student = relationship("Student", back_populates="user", uselist=False)
     faculty = relationship("Faculty", back_populates="user", uselist=False)
+
+    @property
+    def name(self):
+        profile = self.student or self.faculty
+        return profile.name if profile else None
+
+    @property
+    def student_id(self):
+        return self.student.id if self.student else None
 
 
 class Department(Base):
@@ -79,13 +89,35 @@ class Faculty(Base):
     department = relationship("Department", back_populates="faculty")
 
 
+class Enrollment(Base):
+    """A student taking a course."""
+    __tablename__ = "enrollments"
+    __table_args__ = (UniqueConstraint("student_id", "course_id"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
+    course_id = Column(Integer, ForeignKey("courses.id"), nullable=False)
+
+    student = relationship("Student")
+
+
+class CourseFaculty(Base):
+    """A faculty member who teaches a course, and so may record its attendance and marks."""
+    __tablename__ = "course_faculty"
+    __table_args__ = (UniqueConstraint("faculty_id", "course_id"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    faculty_id = Column(Integer, ForeignKey("faculty.id"), nullable=False)
+    course_id = Column(Integer, ForeignKey("courses.id"), nullable=False)
+
+
 class AttendanceRecord(Base):
     __tablename__ = "attendance_records"
 
     id = Column(Integer, primary_key=True, index=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
     course_id = Column(Integer, ForeignKey("courses.id"), nullable=False)
-    date = Column(Date, default=datetime.utcnow().date)
+    date = Column(Date, default=lambda: datetime.utcnow().date())
     status = Column(String(20), nullable=False)
     notes = Column(String(255), nullable=True)
 

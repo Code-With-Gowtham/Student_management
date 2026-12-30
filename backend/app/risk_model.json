@@ -1,0 +1,34 @@
+{
+  "source": "simulated",
+  "trained_on": "2026-12-30",
+  "rows": 3000,
+  "intercept": -2.99927,
+  "weights": {
+    "attendance": -0.77636,
+    "late": 0.03079,
+    "marks": -2.25026
+  },
+  "means": {
+    "attendance": 80.78683,
+    "late": 7.52733,
+    "marks": 61.90066
+  },
+  "scales": {
+    "attendance": 13.85664,
+    "late": 5.21622,
+    "marks": 15.62406
+  },
+  "test": {
+    "rows": 750,
+    "fails": 128,
+    "auc": 0.908,
+    "model": {
+      "caught": 0.758,
+      "correct": 0.599
+    },
+    "attendance_rule": {
+      "caught": 0.648,
+      "correct": 0.353
+    }
+  }
+}

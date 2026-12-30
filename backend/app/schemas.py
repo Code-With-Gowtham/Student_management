@@ -1,7 +1,10 @@
 from datetime import date, datetime
-from typing import Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+
+# Text that must not be blank. The ...Out classes use plain str, so older blank rows can still be listed and fixed.
+Required = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class Token(BaseModel):
@@ -12,13 +15,6 @@ class Token(BaseModel):
 class TokenData(BaseModel):
     username: Optional[str] = None
     role: Optional[str] = None
-
-
-class UserCreate(BaseModel):
-    username: str = Field(..., min_length=3, max_length=50)
-    email: EmailStr
-    password: str = Field(..., min_length=6)
-    role: str = "student"
 
 
 class UserLogin(BaseModel):
@@ -42,45 +38,97 @@ class UserSummary(BaseModel):
         from_attributes = True
 
 
+class CurrentUser(UserSummary):
+    name: Optional[str] = None
+    student_id: Optional[int] = None
+    must_change_password: bool = False
+
+
 class DepartmentCreate(BaseModel):
-    name: str
-    code: str
+    name: Required
+    code: Required
 
 
 class DepartmentOut(DepartmentCreate):
     id: int
+    name: str
+    code: str
 
     class Config:
         from_attributes = True
 
 
 class CourseCreate(BaseModel):
-    code: str
-    title: str
+    code: Required
+    title: Required
     department_id: int
 
 
 class CourseOut(CourseCreate):
     id: int
+    code: str
+    title: str
+    faculty_ids: list[int] = []
+    student_count: int = 0
+    can_manage: bool = False
 
     class Config:
         from_attributes = True
 
 
-class StudentCreate(BaseModel):
-    name: str
-    register_number: str
-    email: str
+class CoursePeople(BaseModel):
+    student_ids: list[int]
+    faculty_ids: list[int]
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(..., max_length=2000)
+
+
+class Question(BaseModel):
+    question: Required = Field(..., max_length=500)
+    history: list[ChatTurn] = Field(default=[], max_length=10)
+
+
+class ImportRow(BaseModel):
+    line: Optional[int] = None  # row number in the spreadsheet, for error messages
+    name: str = ""
+    register_number: str = ""
+    email: str = ""
+    department: str = ""
+    year: str = ""
+    section: str = ""
+    courses: str = ""
+
+
+class StudentImport(BaseModel):
+    rows: list[ImportRow] = Field(..., min_length=1, max_length=1000)
+    check_only: bool = False
+
+
+class StudentDetails(BaseModel):
+    name: Required
+    register_number: Required
+    email: Required
     phone: Optional[str] = None
     department_id: int
-    year: int
+    year: int = Field(..., ge=1, le=8)
     section: str = "A"
     address: Optional[str] = None
+
+
+class StudentCreate(StudentDetails):
     user_id: Optional[int] = None
 
 
 class StudentOut(StudentCreate):
     id: int
+    name: str
+    register_number: str
+    email: str
+    year: int  # no range check, so older out-of-range rows can still be listed
+    created_at: Optional[datetime] = None
     department: Optional[DepartmentOut] = None
     user: Optional[UserSummary] = None
 
@@ -88,15 +136,20 @@ class StudentOut(StudentCreate):
         from_attributes = True
 
 
-class FacultyCreate(BaseModel):
-    name: str
-    designation: str
+class FacultyDetails(BaseModel):
+    name: Required
+    designation: Required
     department_id: int
+
+
+class FacultyCreate(FacultyDetails):
     user_id: Optional[int] = None
 
 
 class FacultyOut(FacultyCreate):
     id: int
+    name: str
+    designation: str
     department: Optional[DepartmentOut] = None
     user: Optional[UserSummary] = None
 
@@ -108,7 +161,7 @@ class AttendanceCreate(BaseModel):
     student_id: int
     course_id: int
     date: date
-    status: str
+    status: Literal["Present", "Absent", "Late"]
     notes: Optional[str] = None
 
 
@@ -119,12 +172,21 @@ class AttendanceOut(AttendanceCreate):
         from_attributes = True
 
 
-class MarkCreate(BaseModel):
+class MarkDetails(BaseModel):
+    exam_type: str
+    score: float = Field(..., ge=0, allow_inf_nan=False)
+    total: float = Field(100.0, gt=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def score_within_total(self):
+        if self.score > self.total:
+            raise ValueError("Score cannot be greater than total")
+        return self
+
+
+class MarkCreate(MarkDetails):
     student_id: int
     course_id: int
-    exam_type: str
-    score: float
-    total: float = 100.0
 
 
 class MarkOut(MarkCreate):
